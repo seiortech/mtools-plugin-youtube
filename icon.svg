@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <g fill="#64ffda" fill-opacity="0.28" stroke="#64ffda" stroke-width="5" stroke-linejoin="round">
+    <path d="M 86 146 C 50 114, 22 124, 24 156 C 38 150, 48 158, 50 172 C 62 164, 74 168, 86 174 Z" />
+    <path d="M 172 138 C 206 106, 234 116, 232 148 C 218 142, 208 150, 206 164 C 194 156, 182 160, 170 168 Z" />
+  </g>
+
+  <path d="M 98 168 L 158 168 L 146 218 C 142 228, 114 228, 110 218 Z" fill="#0a192f" stroke="#64ffda" stroke-width="6" stroke-linejoin="round" />
+  <g stroke="#64ffda" stroke-width="5.5" stroke-linecap="round">
+    <path d="M 112 186 Q 128 190 144 186" fill="none" />
+    <path d="M 116 200 Q 128 204 140 200" fill="none" />
+    <path d="M 121 213 Q 128 216 135 213" fill="none" />
+  </g>
+
+  <g fill="#64ffda" stroke="#0a192f" stroke-width="5" stroke-linejoin="round">
+    <path d="M 92 94 C 70 50, 28 58, 30 104 C 32 122, 48 126, 54 112 C 58 98, 70 96, 82 108 Z" />
+    <path d="M 164 86 C 186 42, 228 50, 226 96 C 224 114, 208 118, 202 104 C 198 90, 186 88, 174 100 Z" />
+  </g>
+
+  <g stroke="#0a192f" stroke-width="4.5" stroke-linecap="round">
+    <path d="M 64 74 L 58 88" />
+    <path d="M 46 86 L 52 98" />
+    <path d="M 192 68 L 198 82" />
+    <path d="M 210 80 L 204 92" />
+  </g>
+
+  <path d="M 74 116 C 72 72, 120 62, 162 76 C 186 84, 190 120, 176 150 C 166 170, 146 180, 124 178 C 98 176, 76 156, 74 116 Z" fill="#64ffda" stroke="#0a192f" stroke-width="5" stroke-linejoin="round" />
+
+  <ellipse cx="106" cy="116" rx="18" ry="20" transform="rotate(-8 106 116)" fill="#0a192f" />
+  <circle cx="111" cy="118" r="6.5" fill="#64ffda" />
+  <circle cx="113" cy="115" r="2.5" fill="#0a192f" />
+
+  <ellipse cx="152" cy="112" rx="14" ry="15" transform="rotate(10 152 112)" fill="#0a192f" />
+  <circle cx="147" cy="114" r="5" fill="#64ffda" />
+  <circle cx="145" cy="112" r="2" fill="#0a192f" />
+
+  <path d="M 86 96 Q 108 86 124 102" fill="none" stroke="#0a192f" stroke-width="5.5" stroke-linecap="round" />
+  <path d="M 138 96 Q 154 88 172 94" fill="none" stroke="#0a192f" stroke-width="5.5" stroke-linecap="round" />
+
+  <path d="M 96 140 Q 128 150 160 136 C 160 162, 144 172, 126 172 C 108 172, 96 160, 96 140 Z" fill="#0a192f" />
+  <path d="M 105 142 L 111 153 L 118 144 L 126 154 L 134 144 L 142 152 L 149 140 Z" fill="#64ffda" />
+  <path d="M 118 166 Q 128 156 138 166 Q 128 172 118 166 Z" fill="#64ffda" />
+
+  <!-- YouTube logo, held in the claws -->
+  <g transform="rotate(-4 128.0 202.0)">
+    <rect x="93" y="177" width="70" height="50" rx="13" fill="#0a192f" stroke="#64ffda" stroke-width="5" stroke-linejoin="round" />
+    <path d="M 121 194 L 121 216 L 141 205 Z" fill="#64ffda" stroke="#64ffda" stroke-width="5" stroke-linejoin="round" />
+    <path d="M 115 184.5 L 125 184.5" fill="none" stroke="#64ffda" stroke-width="3.2" stroke-linecap="round" />
+  </g>
+
+  <g fill="#64ffda" stroke="#0a192f" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 86 202 C 72 202, 64 192, 66 178 C 67 170, 72 164, 76 168 C 78 170, 78 176, 81 176 C 81 165, 87 159, 92 163 C 95 166, 94 174, 97 176 C 101 169, 107 170, 108 176 C 110 186, 102 202, 86 202 Z" />
+    <path d="M 170 198 C 184 198, 192 188, 190 174 C 189 166, 184 160, 180 164 C 178 166, 178 172, 175 172 C 175 161, 169 155, 164 159 C 161 162, 162 170, 159 172 C 155 165, 149 166, 148 172 C 146 182, 154 198, 170 198 Z" />
+  </g>
+</svg>
