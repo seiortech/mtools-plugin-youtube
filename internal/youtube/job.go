@@ -198,7 +198,7 @@ func (j DownloadJob) Run(ctx context.Context, progress func(pluginapi.Progress))
 		return pluginapi.RunResult{}, fmt.Errorf("yt-dlp failed: %s", errMsg)
 	}
 
-	absDir, _ := filepath.Abs(outDir)
+	absDir := cleanAbsOutputPath(outDir)
 	outputPath := resolveFinalOutputPath(absDir, finalOutputFile, j.OutputFormat)
 	return pluginapi.RunResult{
 		Outputs: []string{outputPath},
@@ -259,31 +259,51 @@ func parseOutputLine(trimmed string) (string, bool) {
 }
 
 func expandOutputDir(dir string) string {
-	if dir == "" || dir == "~/Downloads" {
-		if home, err := os.UserHomeDir(); err == nil {
+	dir = strings.TrimSpace(dir)
+	if dir == "" || dir == "~/Downloads" || dir == `~\Downloads` {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			return filepath.Join(home, "Downloads")
 		}
 		return "."
 	}
-	if strings.HasPrefix(dir, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
+	if dir == "~" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Clean(home)
+		}
+		return "."
+	}
+	if strings.HasPrefix(dir, "~/") || strings.HasPrefix(dir, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			return filepath.Join(home, dir[2:])
 		}
 	}
 	return dir
 }
 
+func cleanAbsOutputPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return filepath.Clean(abs)
+	}
+	return filepath.Clean(p)
+}
+
 func resolveFinalOutputPath(absDir, finalOutputFile, outputFormat string) string {
+	absDir = cleanAbsOutputPath(absDir)
 	if finalOutputFile == "" {
 		return absDir
 	}
 
 	var candidate string
 	if filepath.IsAbs(finalOutputFile) {
-		candidate = finalOutputFile
+		candidate = filepath.Clean(finalOutputFile)
 	} else {
 		candidate = filepath.Join(absDir, filepath.Base(finalOutputFile))
 	}
+	candidate = cleanAbsOutputPath(candidate)
 
 	if fi, err := os.Stat(candidate); err == nil && !fi.IsDir() {
 		return candidate
@@ -305,14 +325,14 @@ func resolveFinalOutputPath(absDir, finalOutputFile, outputFormat string) string
 	}
 
 	if outputFormat != "" {
-		formattedCandidate := filepath.Join(dir, cleanedBase+"."+outputFormat)
+		formattedCandidate := cleanAbsOutputPath(filepath.Join(dir, cleanedBase+"."+outputFormat))
 		if fi, err := os.Stat(formattedCandidate); err == nil && !fi.IsDir() {
 			return formattedCandidate
 		}
 	}
 
 	for _, ext := range []string{"mp4", "mkv", "webm", "m4a", "mp3", "opus", "flac", "wav"} {
-		testPath := filepath.Join(dir, cleanedBase+"."+ext)
+		testPath := cleanAbsOutputPath(filepath.Join(dir, cleanedBase+"."+ext))
 		if fi, err := os.Stat(testPath); err == nil && !fi.IsDir() {
 			return testPath
 		}

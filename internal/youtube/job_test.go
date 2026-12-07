@@ -105,6 +105,12 @@ func TestExpandOutputDir(t *testing.T) {
 	if got := expandOutputDir("~/Videos/YT"); got != filepath.Join(home, "Videos/YT") {
 		t.Errorf("expandOutputDir(\"~/Videos/YT\") = %q, want %q", got, filepath.Join(home, "Videos/YT"))
 	}
+	if got := expandOutputDir(`~\Downloads`); got != filepath.Join(home, "Downloads") {
+		t.Errorf("expandOutputDir(`~\\Downloads`) = %q, want %q", got, filepath.Join(home, "Downloads"))
+	}
+	if got := expandOutputDir(`~\Videos\YT`); got != filepath.Join(home, `Videos\YT`) {
+		t.Errorf("expandOutputDir(`~\\Videos\\YT`) = %q, want %q", got, filepath.Join(home, `Videos\YT`))
+	}
 	if got := expandOutputDir("/custom/dir"); got != "/custom/dir" {
 		t.Errorf("expandOutputDir(\"/custom/dir\") = %q, want \"/custom/dir\"", got)
 	}
@@ -141,6 +147,16 @@ func TestResolveFinalOutputPath(t *testing.T) {
 	gotMkv := resolveFinalOutputPath(tmp, "stream.f137.webm", "")
 	if gotMkv != mergedMkv {
 		t.Errorf("resolveFinalOutputPath fallback to mkv = %q, want %q", gotMkv, mergedMkv)
+	}
+
+	// 4. Unclean absolute output path and unclean dir are normalized to clean absolute paths
+	uncleanDir := filepath.Join(tmp, "sub") + string(filepath.Separator) + ".."
+	uncleanFile := filepath.Join(tmp, "sub") + string(filepath.Separator) + ".." + string(filepath.Separator) + "song.webm"
+	if got := resolveFinalOutputPath(uncleanDir, uncleanFile, ""); got != realFile || !filepath.IsAbs(got) || filepath.Clean(got) != got {
+		t.Errorf("resolveFinalOutputPath unclean = %q, want clean abs %q", got, realFile)
+	}
+	if got := resolveFinalOutputPath(uncleanDir, "", ""); got != filepath.Clean(tmp) || !filepath.IsAbs(got) {
+		t.Errorf("resolveFinalOutputPath empty file with unclean dir = %q, want %q", got, filepath.Clean(tmp))
 	}
 }
 
