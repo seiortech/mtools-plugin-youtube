@@ -282,7 +282,7 @@ func TestBuildArgsAdvancedAndRedaction(t *testing.T) {
 	args := BuildArgs(opts)
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
-		"--ffmpeg-location /usr/local/bin",
+		"--ffmpeg-location " + filepath.Dir(opts.FFmpegPath),
 		"--audio-format opus",
 		"--audio-quality 192K",
 		"--embed-subs",

@@ -55,7 +55,7 @@ func (s *ytServer) invalidateBinaryCache() {
 	s.mu.Unlock()
 }
 
-func (s *ytServer) resolveYTBinary(settings map[string]string) (string, error) {
+func (s *ytServer) resolveYTBinary(ctx context.Context, settings map[string]string) (string, error) {
 	bin := settings["binary_path"]
 	if bin == "" {
 		bin = settings["helper_yt-dlp"]
@@ -75,13 +75,19 @@ func (s *ytServer) resolveYTBinary(settings map[string]string) (string, error) {
 	var p string
 	var err error
 	if resolved, ok := pluginapi.NewSharedTools(settings).Resolve(bin, pluginapi.SharedToolSpec{
-		FileName:     "yt-dlp",
-		IsExecutable: true,
-		CheckPATH:    true,
+		FileName:      "yt-dlp",
+		IsExecutable:  true,
+		CheckPATH:     true,
+		CheckSiblings: true,
 	}); ok {
 		p = resolved
 	} else {
 		p, err = youtube.ResolveBinary(bin, dataDir)
+		if err != nil {
+			if cands := youtube.DiscoverYTDLP(ctx, bin, sharedDir, dataDir, false); len(cands) > 0 {
+				p, err = cands[0].Path, nil
+			}
+		}
 	}
 
 	s.mu.Lock()
@@ -90,7 +96,7 @@ func (s *ytServer) resolveYTBinary(settings map[string]string) (string, error) {
 	return p, err
 }
 
-func (s *ytServer) resolveFFmpegBinary(settings map[string]string) (string, error) {
+func (s *ytServer) resolveFFmpegBinary(ctx context.Context, settings map[string]string) (string, error) {
 	bin := settings["ffmpeg_path"]
 	if bin == "" {
 		bin = settings["helper_ffmpeg"]
@@ -110,13 +116,19 @@ func (s *ytServer) resolveFFmpegBinary(settings map[string]string) (string, erro
 	var p string
 	var err error
 	if resolved, ok := pluginapi.NewSharedTools(settings).Resolve(bin, pluginapi.SharedToolSpec{
-		FileName:     "ffmpeg",
-		IsExecutable: true,
-		CheckPATH:    true,
+		FileName:      "ffmpeg",
+		IsExecutable:  true,
+		CheckPATH:     true,
+		CheckSiblings: true,
 	}); ok {
 		p = resolved
 	} else {
 		p, err = youtube.ResolveFFmpeg(bin, dataDir)
+		if err != nil {
+			if cands := youtube.DiscoverFFmpeg(ctx, bin, sharedDir, dataDir, false); len(cands) > 0 {
+				p, err = cands[0].Path, nil
+			}
+		}
 	}
 
 	s.mu.Lock()
@@ -286,13 +298,14 @@ func commandOptionsFromParams(p pluginapi.RunParams, bin, ffmpegBin, validURL, o
 }
 
 func (s *ytServer) Inspect(ctx context.Context, p pluginapi.InspectParams) (pluginapi.InspectResult, error) {
+	log := pluginapi.LoggerFromContext(ctx).With("component", "runner")
 	res := pluginapi.InspectResult{
 		Fields:       make(map[string]pluginapi.InspectFieldUpdate),
 		Metadata:     make(map[string]string),
 		HelperStatus: make(map[string]pluginapi.HelperStatus),
 	}
 
-	bin, err := s.resolveYTBinary(p.Settings)
+	bin, err := s.resolveYTBinary(ctx, p.Settings)
 	res.HelperStatus["yt-dlp"] = pluginapi.HelperStatus{
 		Found:   err == nil,
 		Needed:  true,
@@ -300,7 +313,8 @@ func (s *ytServer) Inspect(ctx context.Context, p pluginapi.InspectParams) (plug
 		Message: "yt-dlp binary is required to download videos",
 	}
 
-	ffmpegBin, ffmpegErr := s.resolveFFmpegBinary(p.Settings)
+	ffmpegBin, ffmpegErr := s.resolveFFmpegBinary(ctx, p.Settings)
+	log.Debug("inspect helpers resolved", "ytdlp_found", err == nil, "ffmpeg_found", ffmpegErr == nil)
 
 	outDir := p.Settings["download_dir"]
 	if outDir == "" {
@@ -351,7 +365,7 @@ func (s *ytServer) Inspect(ctx context.Context, p pluginapi.InspectParams) (plug
 				pm = cached.playlist
 				appendLog(fmt.Sprintf("[cache] Playlist loaded from cache: %s (%d items)", pm.Title, len(pm.Entries)))
 			} else {
-				appendLog(fmt.Sprintf("[cmd] %s --flat-playlist --dump-single-json -- %s", bin, validURL))
+				appendLog(fmt.Sprintf("[cmd] %s --flat-playlist --dump-single-json -- %s", filepath.Base(bin), pluginapi.RedactURL(validURL)))
 				var pmErr error
 				pm, pmErr = youtube.FetchPlaylistMetadataWithOptions(ctx, bin, validURL, metaOpts, appendLog)
 				if pmErr != nil {
@@ -383,7 +397,7 @@ func (s *ytServer) Inspect(ctx context.Context, p pluginapi.InspectParams) (plug
 				meta = cached.video
 				appendLog(fmt.Sprintf("[cache] Metadata loaded from cache: %s", meta.Title))
 			} else {
-				appendLog(fmt.Sprintf("[cmd] %s --dump-single-json --no-playlist -- %s", bin, validURL))
+				appendLog(fmt.Sprintf("[cmd] %s --dump-single-json --no-playlist -- %s", filepath.Base(bin), pluginapi.RedactURL(validURL)))
 				var metaErr error
 				meta, metaErr = youtube.FetchMetadataWithOptions(ctx, bin, validURL, metaOpts, appendLog)
 				if metaErr != nil {
@@ -436,12 +450,17 @@ func (s *ytServer) Run(ctx context.Context, p pluginapi.RunParams, emit func(plu
 	if p.Tool != "youtube" {
 		return pluginapi.RunResult{}, errors.New("unsupported tool")
 	}
+	log := pluginapi.LoggerFromContext(ctx).With("component", "runner", "action", p.Action, "job_id", p.JobID)
+	log.Info("action started")
 
 	switch p.Action {
 	case "fetch_ytdlp":
 		res, err := runBinaryDownload(ctx, p, youtube.BinaryName(), "yt-dlp", "Connecting to GitHub releases...", youtube.DownloadBinaryTo, emit)
 		if err == nil {
 			s.invalidateBinaryCache()
+			log.Info("fetch_ytdlp complete")
+		} else {
+			log.Error("fetch_ytdlp failed", "err", pluginapi.RedactString(err.Error()))
 		}
 		return res, err
 
@@ -449,12 +468,62 @@ func (s *ytServer) Run(ctx context.Context, p pluginapi.RunParams, emit func(plu
 		res, err := runBinaryDownload(ctx, p, youtube.FFmpegBinaryName(), "ffmpeg", "Connecting to ffmpeg release...", youtube.DownloadFFmpegTo, emit)
 		if err == nil {
 			s.invalidateBinaryCache()
+			log.Info("fetch_ffmpeg complete")
+		} else {
+			log.Error("fetch_ffmpeg failed", "err", pluginapi.RedactString(err.Error()))
 		}
 		return res, err
 
+	case "detect_ytdlp":
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		cands := youtube.DiscoverYTDLP(dctx, p.Settings["binary_path"], p.SharedToolsDir(), p.Settings[pluginapi.SettingPluginDataDir], true)
+		outs := make([]string, 0, len(cands))
+		labels := make([]string, 0, len(cands))
+		for _, c := range cands {
+			if abs, err := filepath.Abs(filepath.Clean(c.Path)); err == nil {
+				outs = append(outs, abs)
+				lbl := "yt-dlp — " + c.Source.Label()
+				if c.Version != "" {
+					lbl = fmt.Sprintf("yt-dlp %s — %s", c.Version, c.Source.Label())
+				}
+				labels = append(labels, lbl)
+			}
+		}
+		log.Info("detect_ytdlp complete", "candidates", len(outs))
+		return pluginapi.RunResult{
+			JobID:   p.JobID,
+			Outputs: outs,
+			Summary: strings.Join(labels, "\n"),
+		}, nil
+
+	case "detect_ffmpeg":
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		cands := youtube.DiscoverFFmpeg(dctx, p.Settings["ffmpeg_path"], p.SharedToolsDir(), p.Settings[pluginapi.SettingPluginDataDir], true)
+		outs := make([]string, 0, len(cands))
+		labels := make([]string, 0, len(cands))
+		for _, c := range cands {
+			if abs, err := filepath.Abs(filepath.Clean(c.Path)); err == nil {
+				outs = append(outs, abs)
+				lbl := "FFmpeg — " + c.Source.Label()
+				if c.Version != "" {
+					lbl = fmt.Sprintf("FFmpeg %s — %s", c.Version, c.Source.Label())
+				}
+				labels = append(labels, lbl)
+			}
+		}
+		log.Info("detect_ffmpeg complete", "candidates", len(outs))
+		return pluginapi.RunResult{
+			JobID:   p.JobID,
+			Outputs: outs,
+			Summary: strings.Join(labels, "\n"),
+		}, nil
+
 	case "update_ytdlp":
-		bin, err := s.resolveYTBinary(p.Settings)
+		bin, err := s.resolveYTBinary(ctx, p.Settings)
 		if err != nil {
+			log.Warn("update_ytdlp failed: yt-dlp missing", "err", pluginapi.RedactString(err.Error()))
 			return pluginapi.RunResult{}, err
 		}
 		_ = emit(pluginapi.Progress{
@@ -466,33 +535,39 @@ func (s *ytServer) Run(ctx context.Context, p pluginapi.RunParams, emit func(plu
 		})
 		out, err := youtube.UpdateBinary(ctx, bin)
 		if err != nil {
+			log.Error("update_ytdlp failed", "err", pluginapi.RedactString(err.Error()))
 			return pluginapi.RunResult{}, err
 		}
+		redactedOut := pluginapi.RedactString(out)
 		_ = emit(pluginapi.Progress{
 			JobID:   p.JobID,
 			Done:    100,
 			Total:   100,
 			Unit:    "%",
 			Message: "Update check complete",
-			LogLine: out,
+			LogLine: redactedOut,
 		})
+		log.Info("update_ytdlp complete")
 		return pluginapi.RunResult{
 			JobID:   p.JobID,
-			Summary: out,
+			Summary: redactedOut,
 		}, nil
 
 	case "download":
 		rawURL := strings.Join(p.Inputs["url"], "")
 		validURL, err := youtube.ParseURL(rawURL)
 		if err != nil {
+			log.Warn("download rejected invalid URL", "err", pluginapi.RedactString(err.Error()))
 			return pluginapi.RunResult{}, err
 		}
 
-		bin, err := s.resolveYTBinary(p.Settings)
+		bin, err := s.resolveYTBinary(ctx, p.Settings)
 		if err != nil {
+			log.Warn("download failed: yt-dlp missing", "err", pluginapi.RedactString(err.Error()))
 			return pluginapi.RunResult{}, err
 		}
-		ffmpegBin, _ := s.resolveFFmpegBinary(p.Settings)
+		ffmpegBin, _ := s.resolveFFmpegBinary(ctx, p.Settings)
+		log.Info("starting download", "url", pluginapi.RedactURL(validURL))
 
 		outDir := p.Settings["download_dir"]
 		if d := firstInput(p.Inputs, "output_dir"); d != "" {
@@ -642,8 +717,8 @@ func runBatchDownloads(
 						Done:    float64(completed) / float64(total) * 100,
 						Total:   100,
 						Unit:    "%",
-						Message: fmt.Sprintf("[%d/%d] Skipped (%v) — continuing...", idx+1, total, err),
-						LogLine: fmt.Sprintf("[#%d] ERROR: %v (skipping and continuing batch)", idx+1, err),
+						Message: fmt.Sprintf("[%d/%d] Skipped (%s) — continuing...", idx+1, total, pluginapi.RedactString(err.Error())),
+						LogLine: fmt.Sprintf("[#%d] ERROR: %s (skipping and continuing batch)", idx+1, pluginapi.RedactString(err.Error())),
 					}
 				} else if !continueOnError || errors.Is(err, context.Canceled) {
 					cancel()
@@ -716,7 +791,15 @@ func runBinaryDownload(
 	if outDir == "" {
 		return pluginapi.RunResult{}, errors.New("missing destination directory")
 	}
-	target := filepath.Join(outDir, binName)
+	if strings.HasPrefix(outDir, "~/") || strings.HasPrefix(outDir, `~\`) {
+		if home, herr := os.UserHomeDir(); herr == nil && home != "" {
+			outDir = filepath.Join(home, outDir[2:])
+		}
+	}
+	if absDir, aerr := filepath.Abs(filepath.Clean(outDir)); aerr == nil {
+		outDir = absDir
+	}
+	target := filepath.Clean(filepath.Join(outDir, binName))
 	_ = emit(pluginapi.Progress{
 		JobID:   p.JobID,
 		Done:    10,
@@ -732,11 +815,16 @@ func runBinaryDownload(
 			Total:   pr.Total,
 			Unit:    pr.Unit,
 			Message: pr.Message,
-			LogLine: pr.Message,
+			LogLine: pluginapi.RedactString(pr.Message),
 		})
 	})
 	if err != nil {
 		return pluginapi.RunResult{}, err
+	}
+	if absPath, aerr := filepath.Abs(filepath.Clean(path)); aerr == nil {
+		path = absPath
+	} else {
+		path = filepath.Clean(path)
 	}
 	_ = emit(pluginapi.Progress{
 		JobID:   p.JobID,
@@ -744,12 +832,12 @@ func runBinaryDownload(
 		Total:   100,
 		Unit:    "%",
 		Message: "Download complete",
-		LogLine: fmt.Sprintf("%s ready at %s", displayName, path),
+		LogLine: fmt.Sprintf("%s ready (%s)", displayName, filepath.Base(path)),
 	})
 	return pluginapi.RunResult{
 		JobID:   p.JobID,
 		Outputs: []string{path},
-		Summary: fmt.Sprintf("Downloaded %s to %s", displayName, path),
+		Summary: fmt.Sprintf("Downloaded %s (%s)", displayName, filepath.Base(path)),
 	}, nil
 }
 

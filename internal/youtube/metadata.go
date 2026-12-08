@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/seiortech/mtools-sdk/pluginapi"
 )
 
 const maxStderrCapture = 64 * 1024
@@ -86,6 +88,7 @@ func runMetadataCommand(ctx context.Context, binPath string, args []string, onLo
 		if errMsg == "" {
 			errMsg = err.Error()
 		}
+		pluginapi.LoggerFromContext(ctx).With("component", "metadata").Debug("metadata command failed", "error", pluginapi.RedactString(errMsg))
 		return nil, errors.New(errMsg)
 	}
 

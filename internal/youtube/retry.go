@@ -175,13 +175,14 @@ func (j DownloadJob) RunWithRetry(ctx context.Context, policy RetryPolicy, progr
 		}
 
 		delay := policy.backoff(attempt)
+		pluginapi.LoggerFromContext(ctx).With("component", "job").Warn("retrying yt-dlp job", "attempt", attempt+1, "max", policy.MaxAttempts, "err", pluginapi.RedactString(msg))
 		if progress != nil {
 			progress(pluginapi.Progress{
 				Done:    0,
 				Total:   100,
 				Unit:    "%",
 				Message: fmt.Sprintf("Transient error — retrying in %s (attempt %d/%d)...", delay, attempt+2, policy.MaxAttempts),
-				LogLine: fmt.Sprintf("[retry] attempt %d/%d failed (%s); waiting %s before resuming...", attempt+1, policy.MaxAttempts, msg, delay),
+				LogLine: fmt.Sprintf("[retry] attempt %d/%d failed (%s); waiting %s before resuming...", attempt+1, policy.MaxAttempts, pluginapi.RedactString(msg), delay),
 			})
 		}
 

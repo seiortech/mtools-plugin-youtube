@@ -492,7 +492,11 @@ func BuildArgs(opts CommandOptions) []string {
 	}
 
 	if opts.URL != "" {
-		args = append(args, "--", opts.URL)
+		u := opts.URL
+		if opts.RedactSecrets {
+			u = pluginapi.RedactURL(u)
+		}
+		args = append(args, "--", u)
 	}
 
 	return args

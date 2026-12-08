@@ -65,7 +65,11 @@ func (j DownloadJob) Run(ctx context.Context, progress func(pluginapi.Progress))
 		for _, a := range args {
 			cmdPreview += " " + quoteArg(a)
 		}
+		cmdPreview = pluginapi.RedactString(cmdPreview)
 	}
+
+	log := pluginapi.LoggerFromContext(ctx).With("component", "job")
+	log.Info("starting yt-dlp job", "bin", filepath.Base(j.BinaryPath), "out_dir", filepath.Base(outDir))
 
 	if progress != nil {
 		progress(pluginapi.Progress{
@@ -129,7 +133,7 @@ func (j DownloadJob) Run(ctx context.Context, progress func(pluginapi.Progress))
 			if p.Message != "" {
 				lastMsg = p.Message
 			}
-			p.LogLine = line
+			p.LogLine = pluginapi.RedactString(line)
 			// Throttle progress updates to at most once per 60ms (first update emits immediately).
 			if progress != nil && (lastUpdate.IsZero() || time.Since(lastUpdate) >= 60*time.Millisecond || p.Done >= 100) {
 				lastUpdate = time.Now()
@@ -145,7 +149,7 @@ func (j DownloadJob) Run(ctx context.Context, progress func(pluginapi.Progress))
 					Total:   100,
 					Unit:    "%",
 					Message: lastMsg,
-					LogLine: trimmed,
+					LogLine: pluginapi.RedactString(trimmed),
 				}
 			}
 		}
@@ -188,6 +192,7 @@ func (j DownloadJob) Run(ctx context.Context, progress func(pluginapi.Progress))
 	waitErr := cmd.Wait()
 	if waitErr != nil {
 		if ctx.Err() != nil || errors.Is(waitErr, context.Canceled) {
+			log.Warn("yt-dlp job canceled")
 			cleanJobPartialFiles(outDir, jobDestinations)
 			return pluginapi.RunResult{}, context.Canceled
 		}
@@ -195,14 +200,21 @@ func (j DownloadJob) Run(ctx context.Context, progress func(pluginapi.Progress))
 		if errMsg == "" {
 			errMsg = waitErr.Error()
 		}
+		errMsg = pluginapi.RedactString(errMsg)
+		log.Error("yt-dlp job failed", "err", errMsg)
 		return pluginapi.RunResult{}, fmt.Errorf("yt-dlp failed: %s", errMsg)
 	}
 
 	absDir := cleanAbsOutputPath(outDir)
 	outputPath := resolveFinalOutputPath(absDir, finalOutputFile, j.OutputFormat)
+	summary := fmt.Sprintf("Downloaded %s", filepath.Base(outputPath))
+	if outputPath == absDir {
+		summary = fmt.Sprintf("Downloaded %s", pluginapi.RedactURL(sanitizedURL))
+	}
+	log.Info("yt-dlp job complete", "file", filepath.Base(outputPath))
 	return pluginapi.RunResult{
 		Outputs: []string{outputPath},
-		Summary: fmt.Sprintf("Downloaded %s to %s", sanitizedURL, outputPath),
+		Summary: summary,
 	}, nil
 }
 

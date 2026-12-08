@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/seiortech/mtools-sdk/bindiscover"
 	"github.com/seiortech/mtools-sdk/pluginapi"
 )
 
@@ -75,6 +76,46 @@ func ResolveBinary(customPath, pluginDataDir string) (string, error) {
 	return resolveExecutable(BinaryName(), "yt-dlp", customPath, pluginDataDir, ErrMissingBinary)
 }
 
+// DiscoverYTDLP discovers yt-dlp installations across configured path, shared tools, plugin data, and OS package managers.
+func DiscoverYTDLP(ctx context.Context, configuredPath, sharedToolsDir, dataDir string, probeVersion bool) []bindiscover.Candidate {
+	return DiscoverYTDLPWith(ctx, nil, configuredPath, sharedToolsDir, dataDir, probeVersion)
+}
+
+// DiscoverYTDLPWith runs yt-dlp discovery using the supplied Discoverer.
+func DiscoverYTDLPWith(ctx context.Context, d bindiscover.Discoverer, configuredPath, sharedToolsDir, dataDir string, probeVersion bool) []bindiscover.Candidate {
+	if d == nil {
+		d = bindiscover.Default()
+	}
+	return d.Discover(ctx, bindiscover.Spec{
+		Names:          []string{"yt-dlp"},
+		ConfiguredPath: strings.TrimSpace(configuredPath),
+		SharedToolsDir: strings.TrimSpace(sharedToolsDir),
+		PluginDataDir:  strings.TrimSpace(dataDir),
+		VersionArgs:    []string{"--version"},
+		ProbeVersion:   probeVersion,
+	})
+}
+
+// DiscoverFFmpeg discovers ffmpeg installations across configured path, shared tools, plugin data, and OS package managers.
+func DiscoverFFmpeg(ctx context.Context, configuredPath, sharedToolsDir, dataDir string, probeVersion bool) []bindiscover.Candidate {
+	return DiscoverFFmpegWith(ctx, nil, configuredPath, sharedToolsDir, dataDir, probeVersion)
+}
+
+// DiscoverFFmpegWith runs ffmpeg discovery using the supplied Discoverer.
+func DiscoverFFmpegWith(ctx context.Context, d bindiscover.Discoverer, configuredPath, sharedToolsDir, dataDir string, probeVersion bool) []bindiscover.Candidate {
+	if d == nil {
+		d = bindiscover.Default()
+	}
+	return d.Discover(ctx, bindiscover.Spec{
+		Names:          []string{"ffmpeg"},
+		ConfiguredPath: strings.TrimSpace(configuredPath),
+		SharedToolsDir: strings.TrimSpace(sharedToolsDir),
+		PluginDataDir:  strings.TrimSpace(dataDir),
+		VersionArgs:    []string{"-version"},
+		ProbeVersion:   probeVersion,
+	})
+}
+
 // ReleaseAssetURL returns official standalone GitHub release download URL for current OS and arch.
 func ReleaseAssetURL() (string, error) {
 	switch runtime.GOOS {
@@ -94,8 +135,10 @@ func ReleaseAssetURL() (string, error) {
 
 // DownloadBinaryTo downloads the official yt-dlp standalone executable into targetPath.
 func DownloadBinaryTo(ctx context.Context, targetPath string, progress func(pluginapi.Progress)) (string, error) {
+	log := pluginapi.LoggerFromContext(ctx).With("component", "binary")
 	assetURL, err := ReleaseAssetURL()
 	if err != nil {
+		log.Warn("yt-dlp release url lookup failed", "error", pluginapi.RedactString(err.Error()))
 		return "", err
 	}
 
@@ -104,8 +147,12 @@ func DownloadBinaryTo(ctx context.Context, targetPath string, progress func(plug
 		return "", fmt.Errorf("failed to create destination directory: %w", err)
 	}
 
+	log.Info("downloading yt-dlp binary", "target", filepath.Base(targetPath))
 	tempPath := targetPath + ".tmp"
 	if err := downloadURLToTempFile(ctx, assetURL, tempPath, 0755, progress); err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Warn("yt-dlp binary download failed", "error", pluginapi.RedactString(err.Error()))
+		}
 		return "", err
 	}
 
@@ -119,6 +166,7 @@ func DownloadBinaryTo(ctx context.Context, targetPath string, progress func(plug
 		return "", fmt.Errorf("failed to replace binary: %w", err)
 	}
 
+	log.Info("yt-dlp binary download completed", "target", filepath.Base(targetPath))
 	return targetPath, nil
 }
 
@@ -147,11 +195,22 @@ func FFmpegReleaseAssetURL() (string, error) {
 
 // DownloadFFmpegTo downloads the standalone ffmpeg binary for the current OS/arch into targetPath.
 func DownloadFFmpegTo(ctx context.Context, targetPath string, progress func(pluginapi.Progress)) (string, error) {
+	log := pluginapi.LoggerFromContext(ctx).With("component", "binary")
 	assetURL, err := FFmpegReleaseAssetURL()
 	if err != nil {
+		log.Warn("ffmpeg release url lookup failed", "error", pluginapi.RedactString(err.Error()))
 		return "", err
 	}
-	return DownloadFFmpegFromURLTo(ctx, assetURL, targetPath, progress)
+	log.Info("downloading ffmpeg binary", "target", filepath.Base(targetPath))
+	out, err := DownloadFFmpegFromURLTo(ctx, assetURL, targetPath, progress)
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Warn("ffmpeg binary download failed", "error", pluginapi.RedactString(err.Error()))
+		}
+		return "", err
+	}
+	log.Info("ffmpeg binary download completed", "target", filepath.Base(targetPath))
+	return out, nil
 }
 
 // DownloadFFmpegFromURLTo downloads a .zip archive from assetURL and atomically installs the ffmpeg binary to targetPath.
@@ -441,6 +500,8 @@ func UpdateBinary(ctx context.Context, binPath string) (string, error) {
 	if binPath == "" {
 		return "", ErrMissingBinary
 	}
+	log := pluginapi.LoggerFromContext(ctx).With("component", "binary")
+	log.Info("updating yt-dlp binary")
 	cmd := exec.CommandContext(ctx, binPath, "-U")
 	prepareCommand(cmd)
 	var outBuf, errBuf bytes.Buffer
@@ -454,7 +515,9 @@ func UpdateBinary(ctx context.Context, binPath string) (string, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
+		log.Warn("yt-dlp binary update failed", "error", pluginapi.RedactString(msg))
 		return "", fmt.Errorf("yt-dlp update failed: %s", msg)
 	}
+	log.Info("yt-dlp binary update completed")
 	return stringsTrim(outBuf.String()), nil
 }

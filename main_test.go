@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -196,5 +197,39 @@ echo '{"id":"abc","title":"Cached Video","channel":"Test Channel","duration_stri
 	}
 	if lines := strings.Count(strings.TrimSpace(string(raw)), "\n") + 1; lines != 1 {
 		t.Fatalf("expected yt-dlp to be invoked once due to cache, got %d times", lines)
+	}
+}
+
+func TestDetectYTDLPAndFFmpegActionsAndNDJSONLogs(t *testing.T) {
+	var buf bytes.Buffer
+	logger := pluginapi.NewLogger(&buf, nil)
+	ctx := pluginapi.WithLogger(context.Background(), logger)
+
+	srv := &ytServer{}
+	for _, action := range []string{"detect_ytdlp", "detect_ffmpeg"} {
+		res, err := srv.Run(ctx, pluginapi.RunParams{
+			Tool:   "youtube",
+			Action: action,
+			JobID:  "job-" + action,
+		}, func(pluginapi.Progress) error { return nil })
+		if err != nil {
+			t.Fatalf("Run(%s): %v", action, err)
+		}
+		for _, out := range res.Outputs {
+			if !filepath.IsAbs(out) || filepath.Clean(out) != out {
+				t.Fatalf("expected clean abs output path, got %q", out)
+			}
+		}
+	}
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("expected structured NDJSON log lines, got %q", buf.String())
+	}
+	for _, line := range lines {
+		entry, ok := pluginapi.DecodeLogEntry([]byte(line))
+		if !ok || entry.Component == "" {
+			t.Fatalf("expected valid NDJSON log entry with component, got %q", line)
+		}
 	}
 }

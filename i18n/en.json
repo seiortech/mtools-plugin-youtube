@@ -84,6 +84,8 @@
     "actions.fetch_ytdlp.label": "Download yt-dlp",
     "actions.fetch_ffmpeg.label": "Download ffmpeg",
     "actions.update_ytdlp.label": "Update yt-dlp",
+    "actions.detect_ytdlp.label": "Auto-Detect yt-dlp",
+    "actions.detect_ffmpeg.label": "Auto-Detect ffmpeg",
 
     "helpers.yt-dlp.name": "yt-dlp",
     "helpers.yt-dlp.description": "Required command-line engine for downloading videos",
@@ -113,6 +115,7 @@
     "history.show": "Show",
     "history.show_in_explorer": "Show in Explorer",
     "history.file_missing": "File was moved or deleted",
+    "history.buttons.open_folder.label": "Open Folder",
 
     "workspace.history_count": "History (%d)",
     "workspace.hide_history": "Hide History",

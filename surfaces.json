@@ -450,6 +450,16 @@
           "id": "update_ytdlp",
           "label": "Update yt-dlp",
           "inputs": []
+        },
+        {
+          "id": "detect_ytdlp",
+          "label": "Auto-Detect yt-dlp",
+          "inputs": []
+        },
+        {
+          "id": "detect_ffmpeg",
+          "label": "Auto-Detect ffmpeg",
+          "inputs": []
         }
       ],
       "helpers": [
@@ -529,7 +539,14 @@
         "empty_title": "No downloads yet",
         "empty_subtitle": "Completed videos will appear here.",
         "show_hide": false,
-        "default_width": 320
+        "default_width": 320,
+        "buttons": [
+          {
+            "id": "open_folder",
+            "label": "Open Folder",
+            "action": "open_output_dir"
+          }
+        ]
       }
     }
   ]

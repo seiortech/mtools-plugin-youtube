@@ -84,6 +84,8 @@
     "actions.fetch_ytdlp.label": "Unduh yt-dlp",
     "actions.fetch_ffmpeg.label": "Unduh ffmpeg",
     "actions.update_ytdlp.label": "Perbarui yt-dlp",
+    "actions.detect_ytdlp.label": "Deteksi Otomatis yt-dlp",
+    "actions.detect_ffmpeg.label": "Deteksi Otomatis ffmpeg",
 
     "helpers.yt-dlp.name": "yt-dlp",
     "helpers.yt-dlp.description": "Mesin baris perintah yang diperlukan untuk mengunduh video",
@@ -113,6 +115,7 @@
     "history.show": "Tampilkan",
     "history.show_in_explorer": "Tampilkan di Explorer",
     "history.file_missing": "Berkas telah dipindahkan atau dihapus",
+    "history.buttons.open_folder.label": "Buka Folder",
 
     "workspace.history_count": "Riwayat (%d)",
     "workspace.hide_history": "Sembunyikan Riwayat",
