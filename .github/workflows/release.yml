@@ -1,6 +1,9 @@
-name: Build Plugin
+name: Release
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       publish_release:
@@ -9,7 +12,7 @@ on:
         type: boolean
         default: false
       release_tag:
-        description: "GitHub Release tag (e.g. v1.0.0). Required when publish_release is true."
+        description: "GitHub Release tag (e.g. v0.0.7). Required when publish_release is true."
         required: false
         type: string
         default: ""
@@ -20,13 +23,56 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Validate release inputs
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Validate version alignment
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
         run: |
-          if [ "${{ inputs.publish_release }}" = "true" ] && [ -z "${{ inputs.release_tag }}" ]; then
-            echo "::error::release_tag is required when publish_release is true"
+          MANIFEST_VERSION="$(jq -r '.version' manifest.json)"
+          if [[ ! "$MANIFEST_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::manifest.json version '$MANIFEST_VERSION' must be strict major.minor.patch"
             exit 1
           fi
+          RAW_TAG=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$PUBLISH_RELEASE" = "true" ] && [ -z "$INPUT_RELEASE_TAG" ]; then
+              echo "::error::release_tag is required when publish_release is true"
+              exit 1
+            fi
+            RAW_TAG="$INPUT_RELEASE_TAG"
+          elif [[ "$REF" == refs/tags/* ]]; then
+            RAW_TAG="$REF_NAME"
+          fi
+          if [ -n "$RAW_TAG" ]; then
+            if [[ ! "$RAW_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo "::error::tag '$RAW_TAG' must match v<major>.<minor>.<patch>"
+              exit 1
+            fi
+            TAG_VERSION="${RAW_TAG#v}"
+            if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
+              echo "::error::tag version ($TAG_VERSION) does not match manifest.json version ($MANIFEST_VERSION)"
+              exit 1
+            fi
+          fi
+          echo "version=$MANIFEST_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -count=1 -race ./...
 
   build:
     needs: validate
@@ -66,9 +112,10 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           mkdir -p dist/bin dist/bundles
-          go build -trimpath -ldflags="-s -w" -o dist/bin/tool .
+          go build -buildvcs=false -trimpath -ldflags="-s -w -X main.pluginVersion=${VERSION}" -o dist/bin/tool .
 
       - name: Install mtools-plugin CLI
         run: go install github.com/seiortech/mtools-sdk/cmd/mtools-plugin@v0.2.11
@@ -76,6 +123,7 @@ jobs:
       - name: Pack and verify signed bundle
         env:
           MTOOLS_PLUGIN_PRIV_KEY: ${{ secrets.MTOOLS_PLUGIN_PRIV_KEY }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           if [ -z "${MTOOLS_PLUGIN_PRIV_KEY:-}" ]; then
             echo "::error::MTOOLS_PLUGIN_PRIV_KEY secret is not set"
@@ -83,16 +131,20 @@ jobs:
           fi
           printf '%s\n' "$MTOOLS_PLUGIN_PRIV_KEY" > /tmp/mtools_key.priv
           chmod 600 /tmp/mtools_key.priv
+          BUNDLE="dist/bundles/com.mtools.youtube-${VERSION}-${{ matrix.platform }}.zip"
           mtools-plugin pack \
             -manifest manifest.json \
             -surfaces surfaces.json \
             -bin dist/bin/tool \
             -platform "${{ matrix.platform }}" \
             -key /tmp/mtools_key.priv \
-            -out "dist/bundles/com.mtools.youtube-${{ matrix.platform }}.zip"
-          mtools-plugin verify \
-            -bundle "dist/bundles/com.mtools.youtube-${{ matrix.platform }}.zip" \
-            -platform "${{ matrix.platform }}"
+            -out "$BUNDLE"
+          VERIFY_OUT="$(mtools-plugin verify -bundle "$BUNDLE" -platform "${{ matrix.platform }}")"
+          printf '%s\n' "$VERIFY_OUT"
+          if ! printf '%s\n' "$VERIFY_OUT" | grep -Eq "^Version:[[:space:]]+${VERSION}$"; then
+            echo "::error::verified bundle version does not match $VERSION"
+            exit 1
+          fi
 
       - name: Clean up signing key
         if: always()
@@ -104,8 +156,8 @@ jobs:
           path: dist/bundles/*.zip
 
   release:
-    needs: build
-    if: inputs.publish_release == true && inputs.release_tag != ''
+    needs: [validate, build]
+    if: startsWith(github.ref, 'refs/tags/v') || (inputs.publish_release == true && inputs.release_tag != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -122,5 +174,5 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
+          tag_name: v${{ needs.validate.outputs.version }}
           files: dist/bundles/*

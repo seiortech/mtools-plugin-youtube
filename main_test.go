@@ -18,6 +18,23 @@ import (
 	"github.com/seiortech/mtools-sdk/pluginapi"
 )
 
+func TestVersionMatchesManifest(t *testing.T) {
+	mBytes, err := os.ReadFile("manifest.json")
+	if err != nil {
+		t.Fatalf("read manifest.json: %v", err)
+	}
+	var m pluginapi.Manifest
+	if err := json.Unmarshal(mBytes, &m); err != nil {
+		t.Fatalf("unmarshal manifest.json: %v", err)
+	}
+	if _, err := pluginapi.CompareVersions(m.Version, m.Version); err != nil {
+		t.Fatalf("manifest version %q invalid: %v", m.Version, err)
+	}
+	if m.Version != pluginVersion {
+		t.Fatalf("pluginVersion = %q, want manifest.json version %q", pluginVersion, m.Version)
+	}
+}
+
 func TestManifestAndSurfacesValid(t *testing.T) {
 	mBytes, err := os.ReadFile("manifest.json")
 	if err != nil {

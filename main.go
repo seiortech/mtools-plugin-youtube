@@ -841,11 +841,15 @@ func runBinaryDownload(
 	}, nil
 }
 
+// pluginVersion is the plugin version matching manifest.json; release builds
+// may inject it via -ldflags "-X main.pluginVersion=<X.Y.Z>".
+var pluginVersion = "0.0.7"
+
 func main() {
 	identity := pluginapi.InitializeResult{
 		Protocol: pluginapi.Protocol,
 		PluginID: "com.mtools.youtube",
-		Version:  "1.0.0",
+		Version:  pluginVersion,
 	}
 	server := newYTServer()
 	if err := pluginapi.Serve(context.Background(), os.Stdin, os.Stdout, identity, server); err != nil {

@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "com.mtools.youtube",
   "name": "YouTube Downloader",
-  "version": "1.0.0",
+  "version": "0.0.7",
   "description": "Download video and audio streams from YouTube and supported sites.",
   "publisher": {
     "name": "mtools Team"
